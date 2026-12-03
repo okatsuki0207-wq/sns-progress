@@ -7,43 +7,47 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; padding: 14px;
+    margin: 0; padding: 10px;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
     background: #f6f4ef; color: #2b2b2b;
   }
   .board {
     max-width: 520px; margin: 0 auto; background: #fff;
-    border-radius: 18px; padding: 20px 18px 16px;
+    border-radius: 16px; padding: 14px 14px 10px;
     box-shadow: 0 2px 10px rgba(0,0,0,.06);
   }
-  .date { font-size: 12px; color: #8a8578; }
-  h1 { font-size: 21px; margin: 2px 0 14px; }
-  h2 { font-size: 16px; margin: 22px 0 10px; padding-top: 16px; border-top: 1.5px solid #eee7d6; }
-  .person { padding: 10px 0 12px; border-bottom: 1px dashed #e6e0cf; }
-  .person:last-child { border-bottom: none; }
-  .name-row { display: flex; align-items: baseline; justify-content: space-between; }
-  .name { font-size: 17px; font-weight: 700; }
-  .nums { font-size: 14px; color: #555; }
-  .nums b { font-size: 20px; color: #2b2b2b; }
-  .nums .done { color: #b39b5e; }
-  .bar { height: 10px; background: #f0ebdd; border-radius: 6px; margin: 8px 0 10px; overflow: hidden; }
-  .bar > div { height: 100%; background: #b39b5e; border-radius: 6px; transition: width .25s; }
-  .bar > div.full { background: #58a05c; }
-  .controls { display: flex; align-items: center; gap: 8px; }
+  .date { font-size: 11px; color: #8a8578; }
+  h1 { font-size: 19px; margin: 1px 0 8px; }
+  h2 { font-size: 15px; margin: 14px 0 6px; padding-top: 12px; border-top: 1.5px solid #eee7d6; }
+  .person { padding: 7px 0 8px; border-bottom: 1px dashed #e6e0cf; }
+  .person:last-child { border-bottom: none; padding-bottom: 2px; }
+  .name-row { display: flex; align-items: center; gap: 8px; }
+  .name { font-size: 16px; font-weight: 700; min-width: 52px; }
+  .nums { font-size: 12px; color: #555; white-space: nowrap; }
+  .nums b { font-size: 18px; color: #2b2b2b; }
+  .nums .done { color: #58a05c; }
+  .spacer { flex: 1; }
   .tap {
-    flex: 1; font-size: 16px; font-weight: 700; padding: 11px 0;
-    border-radius: 10px; border: none; background: #2b2b2b; color: #fff; cursor: pointer;
+    font-size: 13px; font-weight: 700; padding: 7px 14px;
+    border-radius: 999px; border: none; background: #2b2b2b; color: #fff; cursor: pointer;
   }
   .minus {
-    width: 52px; font-size: 18px; padding: 11px 0;
-    border-radius: 10px; border: 1.5px solid #ddd6c4; background: #fff; color: #8a8578; cursor: pointer;
+    font-size: 13px; padding: 7px 10px;
+    border-radius: 999px; border: 1.5px solid #ddd6c4; background: #fff; color: #8a8578; cursor: pointer;
   }
-  .target-edit { display: none; margin-top: 10px; font-size: 13px; color: #555; align-items: center; gap: 8px; }
-  .target-edit input { width: 70px; font-size: 16px; padding: 6px 8px; border: 1.5px solid #ddd6c4; border-radius: 8px; }
+  .gauge { display: flex; gap: 3px; margin-top: 7px; }
+  .gauge .seg {
+    flex: 1; height: 12px; border-radius: 4px;
+    background: #f0ebdd; border: 1px solid #e3dcc6;
+  }
+  .gauge .seg.on { background: #b39b5e; border-color: #b39b5e; }
+  .gauge .seg.on.full { background: #58a05c; border-color: #58a05c; }
+  .target-edit { display: none; margin-top: 8px; font-size: 12px; color: #555; align-items: center; gap: 8px; }
+  .target-edit input { width: 64px; font-size: 15px; padding: 5px 7px; border: 1.5px solid #ddd6c4; border-radius: 8px; }
   body.editing .target-edit { display: flex; }
-  .footer { max-width: 520px; margin: 14px auto 0; display: flex; gap: 8px; }
+  .footer { max-width: 520px; margin: 10px auto 0; display: flex; gap: 8px; }
   .footer button {
-    flex: 1; font-size: 13px; padding: 10px 0; border-radius: 10px;
+    flex: 1; font-size: 12px; padding: 8px 0; border-radius: 10px;
     border: 1.5px solid #ddd6c4; background: #fff; color: #8a8578; cursor: pointer;
   }
   .footer button.on { background: #b39b5e; border-color: #b39b5e; color: #fff; }
@@ -73,8 +77,7 @@
   }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function weekKey(d) {
-    // 月曜始まりの週キー
-    var day = (d.getDay() + 6) % 7; // 月=0
+    var day = (d.getDay() + 6) % 7;
     var mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
     return mon.getFullYear() + "-" + pad(mon.getMonth() + 1) + "-" + pad(mon.getDate());
   }
@@ -96,7 +99,6 @@
   try { state = JSON.parse(localStorage.getItem(KEY)) || defaults(); }
   catch (e) { state = defaults(); }
   if (!state.targets) state = defaults();
-  // 期間が変わっていたらカウントだけ自動リセット（目標は引き継ぐ）
   if (state.week.key !== weekKey(now)) { state.week = { key: weekKey(now), counts: { "かつき": 0, "こう": 0, "かりん": 0 } }; }
   if (state.month.key !== monthKey(now)) { state.month = { key: monthKey(now), counts: { "かつき": 0, "こう": 0, "かりん": 0 } }; }
 
@@ -107,19 +109,26 @@
   document.getElementById("today").textContent =
     now.getFullYear() + "/" + (now.getMonth() + 1) + "/" + now.getDate() + "（" + weekDays[now.getDay()] + "）";
 
+  function gaugeHtml(target, count, done) {
+    if (target <= 0) return "";
+    var html = '<div class="gauge">';
+    for (var i = 0; i < target; i++) {
+      html += '<div class="seg' + (i < count ? " on" + (done ? " full" : "") : "") + '"></div>';
+    }
+    return html + "</div>";
+  }
+
   function personHtml(period, name) {
     var target = state.targets[period][name];
     var count = state[period].counts[name];
-    var pct = target > 0 ? Math.min(100, Math.round(count / target * 100)) : 0;
     var done = target > 0 && count >= target;
     return '<div class="person">' +
       '<div class="name-row"><div class="name">' + name + (done ? " 🎉" : "") + '</div>' +
-      '<div class="nums">目標 ' + target + '　投稿 <b class="' + (done ? "done" : "") + '">' + count + '</b></div></div>' +
-      '<div class="bar"><div class="' + (done ? "full" : "") + '" style="width:' + pct + '%"></div></div>' +
-      '<div class="controls">' +
+      '<div class="nums">目標 ' + target + '　投稿 <b class="' + (done ? "done" : "") + '">' + count + '</b></div>' +
+      '<div class="spacer"></div>' +
       '<button class="minus" data-period="' + period + '" data-name="' + name + '">−1</button>' +
-      '<button class="tap" data-period="' + period + '" data-name="' + name + '">投稿した ＋1</button>' +
-      '</div>' +
+      '<button class="tap" data-period="' + period + '" data-name="' + name + '">＋1</button></div>' +
+      gaugeHtml(target, count, done) +
       '<div class="target-edit">目標 <input type="number" min="0" data-target-period="' + period + '" data-target-name="' + name + '" value="' + target + '"> 件</div>' +
       '</div>';
   }
@@ -131,7 +140,7 @@
       btn.addEventListener("click", function () {
         var p = btn.getAttribute("data-period"), n = btn.getAttribute("data-name");
         state[p].counts[n] += 1;
-        if (p === "week") state.month.counts[n] += 1; // 週の+1は月にも加算
+        if (p === "week") state.month.counts[n] += 1;
         save(); render();
       });
     });
