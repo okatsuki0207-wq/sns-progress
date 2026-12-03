@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SNS進捗ボード</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: #f6f4ef; color: #2b2b2b;
+  }
+  .board {
+    max-width: 520px; margin: 0 auto; background: #fff;
+    border-radius: 18px; padding: 20px 18px 16px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  }
+  .date { font-size: 12px; color: #8a8578; }
+  h1 { font-size: 21px; margin: 2px 0 14px; }
+  h2 { font-size: 16px; margin: 22px 0 10px; padding-top: 16px; border-top: 1.5px solid #eee7d6; }
+  .person { padding: 10px 0 12px; border-bottom: 1px dashed #e6e0cf; }
+  .person:last-child { border-bottom: none; }
+  .name-row { display: flex; align-items: baseline; justify-content: space-between; }
+  .name { font-size: 17px; font-weight: 700; }
+  .nums { font-size: 14px; color: #555; }
+  .nums b { font-size: 20px; color: #2b2b2b; }
+  .nums .done { color: #b39b5e; }
+  .bar { height: 10px; background: #f0ebdd; border-radius: 6px; margin: 8px 0 10px; overflow: hidden; }
+  .bar > div { height: 100%; background: #b39b5e; border-radius: 6px; transition: width .25s; }
+  .bar > div.full { background: #58a05c; }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .tap {
+    flex: 1; font-size: 16px; font-weight: 700; padding: 11px 0;
+    border-radius: 10px; border: none; background: #2b2b2b; color: #fff; cursor: pointer;
+  }
+  .minus {
+    width: 52px; font-size: 18px; padding: 11px 0;
+    border-radius: 10px; border: 1.5px solid #ddd6c4; background: #fff; color: #8a8578; cursor: pointer;
+  }
+  .target-edit { display: none; margin-top: 10px; font-size: 13px; color: #555; align-items: center; gap: 8px; }
+  .target-edit input { width: 70px; font-size: 16px; padding: 6px 8px; border: 1.5px solid #ddd6c4; border-radius: 8px; }
+  body.editing .target-edit { display: flex; }
+  .footer { max-width: 520px; margin: 14px auto 0; display: flex; gap: 8px; }
+  .footer button {
+    flex: 1; font-size: 13px; padding: 10px 0; border-radius: 10px;
+    border: 1.5px solid #ddd6c4; background: #fff; color: #8a8578; cursor: pointer;
+  }
+  .footer button.on { background: #b39b5e; border-color: #b39b5e; color: #fff; }
+</style>
+</head>
+<body>
+<div class="board" id="board">
+  <div class="date" id="today"></div>
+  <h1>今週の成果は、、、</h1>
+  <div id="weekList"></div>
+  <h2>今月の合計</h2>
+  <div id="monthList"></div>
+</div>
+<div class="footer">
+  <button id="editBtn">目標を編集</button>
+  <button id="resetWeekBtn">週をリセット</button>
+  <button id="resetMonthBtn">月をリセット</button>
+</div>
+
+<script>
+(function () {
+  var STAFF = ["かつき", "こう", "かりん"];
+  var KEY = "sns-progress-v1";
+
+  function jstNow() {
+    return new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Tokyo" }));
+  }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function weekKey(d) {
+    // 月曜始まりの週キー
+    var day = (d.getDay() + 6) % 7; // 月=0
+    var mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day);
+    return mon.getFullYear() + "-" + pad(mon.getMonth() + 1) + "-" + pad(mon.getDate());
+  }
+  function monthKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
+
+  function defaults() {
+    return {
+      targets: {
+        week: { "かつき": 3, "こう": 5, "かりん": 5 },
+        month: { "かつき": 10, "こう": 18, "かりん": 15 }
+      },
+      week: { key: "", counts: { "かつき": 0, "こう": 0, "かりん": 0 } },
+      month: { key: "", counts: { "かつき": 0, "こう": 0, "かりん": 0 } }
+    };
+  }
+
+  var now = jstNow();
+  var state;
+  try { state = JSON.parse(localStorage.getItem(KEY)) || defaults(); }
+  catch (e) { state = defaults(); }
+  if (!state.targets) state = defaults();
+  // 期間が変わっていたらカウントだけ自動リセット（目標は引き継ぐ）
+  if (state.week.key !== weekKey(now)) { state.week = { key: weekKey(now), counts: { "かつき": 0, "こう": 0, "かりん": 0 } }; }
+  if (state.month.key !== monthKey(now)) { state.month = { key: monthKey(now), counts: { "かつき": 0, "こう": 0, "かりん": 0 } }; }
+
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+  save();
+
+  var weekDays = ["日", "月", "火", "水", "木", "金", "土"];
+  document.getElementById("today").textContent =
+    now.getFullYear() + "/" + (now.getMonth() + 1) + "/" + now.getDate() + "（" + weekDays[now.getDay()] + "）";
+
+  function personHtml(period, name) {
+    var target = state.targets[period][name];
+    var count = state[period].counts[name];
+    var pct = target > 0 ? Math.min(100, Math.round(count / target * 100)) : 0;
+    var done = target > 0 && count >= target;
+    return '<div class="person">' +
+      '<div class="name-row"><div class="name">' + name + (done ? " 🎉" : "") + '</div>' +
+      '<div class="nums">目標 ' + target + '　投稿 <b class="' + (done ? "done" : "") + '">' + count + '</b></div></div>' +
+      '<div class="bar"><div class="' + (done ? "full" : "") + '" style="width:' + pct + '%"></div></div>' +
+      '<div class="controls">' +
+      '<button class="minus" data-period="' + period + '" data-name="' + name + '">−1</button>' +
+      '<button class="tap" data-period="' + period + '" data-name="' + name + '">投稿した ＋1</button>' +
+      '</div>' +
+      '<div class="target-edit">目標 <input type="number" min="0" data-target-period="' + period + '" data-target-name="' + name + '" value="' + target + '"> 件</div>' +
+      '</div>';
+  }
+
+  function render() {
+    document.getElementById("weekList").innerHTML = STAFF.map(function (n) { return personHtml("week", n); }).join("");
+    document.getElementById("monthList").innerHTML = STAFF.map(function (n) { return personHtml("month", n); }).join("");
+    document.querySelectorAll(".tap").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var p = btn.getAttribute("data-period"), n = btn.getAttribute("data-name");
+        state[p].counts[n] += 1;
+        if (p === "week") state.month.counts[n] += 1; // 週の+1は月にも加算
+        save(); render();
+      });
+    });
+    document.querySelectorAll(".minus").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var p = btn.getAttribute("data-period"), n = btn.getAttribute("data-name");
+        if (state[p].counts[n] > 0) {
+          state[p].counts[n] -= 1;
+          if (p === "week" && state.month.counts[n] > 0) state.month.counts[n] -= 1;
+        }
+        save(); render();
+      });
+    });
+    document.querySelectorAll("[data-target-name]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        var p = input.getAttribute("data-target-period"), n = input.getAttribute("data-target-name");
+        var v = parseInt(input.value, 10);
+        if (!isNaN(v) && v >= 0) { state.targets[p][n] = v; save(); render(); }
+      });
+    });
+  }
+  render();
+
+  var editBtn = document.getElementById("editBtn");
+  editBtn.addEventListener("click", function () {
+    document.body.classList.toggle("editing");
+    editBtn.classList.toggle("on");
+  });
+  document.getElementById("resetWeekBtn").addEventListener("click", function () {
+    if (confirm("今週の投稿数を全員0にリセットしますか？")) {
+      STAFF.forEach(function (n) { state.week.counts[n] = 0; });
+      state.week.key = weekKey(jstNow());
+      save(); render();
+    }
+  });
+  document.getElementById("resetMonthBtn").addEventListener("click", function () {
+    if (confirm("今月の投稿数を全員0にリセットしますか？")) {
+      STAFF.forEach(function (n) { state.month.counts[n] = 0; });
+      state.month.key = monthKey(jstNow());
+      save(); render();
+    }
+  });
+})();
+</script>
+</body>
+</html>
